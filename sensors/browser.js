@@ -5,10 +5,13 @@ import { unavailable } from "./contracts.js";
 
 const iso = (ms) => new Date(ms).toISOString();
 
-/** يحوّل زمن الحساس (منذ أصل الصفحة) إلى زمن الجدار بالميلي ثانية. */
-function wallMs(env, ts) {
-  const origin = env.performance?.timeOrigin;
-  return typeof origin === "number" && typeof ts === "number" ? origin + ts : (env.Date ?? Date).now();
+/**
+ * زمن الجدار لحظة وصول القراءة. لا يُحسب من timeOrigin + timestamp، لأن هذا الحساب
+ * أعطى على الهاتف طوابع بعيدة بنحو ثلاثة أيام، فلا تقع القراءات في نافذة القياس.
+ * الدقة هنا مقبولة للمعايرة (تتابع القراءات بالترتيب وفرق بعض المللي ثوانٍ)، وتُختبر ميدانيًا.
+ */
+function wallMs(env) {
+  return (env.Date ?? Date).now();
 }
 
 /**
@@ -55,7 +58,7 @@ export class BrowserOrientationProvider extends SensorProvider {
     }
     const s = new this._env.AbsoluteOrientationSensor({ frequency: this._frequency });
     s.addEventListener("reading", () => {
-      const ms = wallMs(this._env, s.timestamp);
+      const ms = wallMs(this._env);
       const q = s.quaternion;
       this._buf.push({ tsMs: ms, timestampUtc: iso(ms), quaternion: { w: q[3], x: q[0], y: q[1], z: q[2] } });
       if (this._buf.length > this._max) this._buf.splice(0, this._buf.length - this._max);

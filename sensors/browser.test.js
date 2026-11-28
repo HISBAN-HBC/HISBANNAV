@@ -17,7 +17,8 @@ test("no absolute-orientation API: read says so explicitly, nothing is invented"
 });
 
 test("orientation samples map the browser's [x,y,z,w] order to {w,x,y,z} and wall-clock time", () => {
-  const env = { AbsoluteOrientationSensor: FakeAbsoluteOrientationSensor, performance: { timeOrigin: Date.UTC(2026, 10, 21, 0, 0) } };
+  const clock = { t: Date.UTC(2026, 10, 21, 0, 1) };
+  const env = { AbsoluteOrientationSensor: FakeAbsoluteOrientationSensor, Date: { now: () => clock.t } };
   const p = new BrowserOrientationProvider(env);
   p.start();
   p._sensor.emit([0.1, 0.2, 0.3, 0.9], 60_000);
@@ -25,6 +26,17 @@ test("orientation samples map the browser's [x,y,z,w] order to {w,x,y,z} and wal
   assert.equal(r.available, true);
   assert.deepEqual(r.quaternion, { w: 0.9, x: 0.1, y: 0.2, z: 0.3 });
   assert.equal(r.timestampUtc, "2026-11-21T00:01:00.000Z");
+});
+
+test("regression: a sensor timestamp far from wall time does not push samples out of the window", () => {
+  // الحالة التي ظهرت على الهاتف: الطابع المحسوب من timeOrigin بعيد بنحو ثلاثة أيام.
+  const now = Date.UTC(2026, 10, 28, 6, 0);
+  const env = { AbsoluteOrientationSensor: FakeAbsoluteOrientationSensor, Date: { now: () => now }, performance: { timeOrigin: 0 } };
+  const p = new BrowserOrientationProvider(env);
+  p.start();
+  p._sensor.emit([0, 0, 0, 1], 242_278_863);
+  assert.equal(p.read().timestampUtc, new Date(now).toISOString());
+  assert.equal(p.samplesBetween(now - 500, now + 500).length, 1);
 });
 
 test("a permission error is reported as PERMISSION_DENIED, not as a silent gap", () => {
@@ -36,10 +48,11 @@ test("a permission error is reported as PERMISSION_DENIED, not as a silent gap",
 });
 
 test("samplesBetween returns only the window asked for, in order", () => {
-  const env = { AbsoluteOrientationSensor: FakeAbsoluteOrientationSensor, performance: { timeOrigin: 0 } };
+  const clock = { t: 0 };
+  const env = { AbsoluteOrientationSensor: FakeAbsoluteOrientationSensor, Date: { now: () => clock.t } };
   const p = new BrowserOrientationProvider(env);
   p.start();
-  for (const t of [1000, 2000, 3000, 4000]) p._sensor.emit([0, 0, 0, 1], t);
+  for (const t of [1000, 2000, 3000, 4000]) { clock.t = t; p._sensor.emit([0, 0, 0, 1], t); }
   const w = p.samplesBetween(1500, 3500);
   assert.deepEqual(w.map((s) => s.timestampUtc), [new Date(2000).toISOString(), new Date(3000).toISOString()]);
 });
