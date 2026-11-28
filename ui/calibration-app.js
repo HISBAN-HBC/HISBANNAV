@@ -27,22 +27,26 @@ function status() {
 }
 
 async function measure(which) {
+  // إعادة تشغيل الحساس قبل كل نافذة: إن توقف الحساس أثناء العدّ التنازلي تعود القراءات.
+  orientation.stop();
+  orientation.start();
   const t0 = Date.now();
   $("outcome").textContent = "ثبّت الهاتف… جارٍ جمع العينات.";
   await new Promise((r) => setTimeout(r, WINDOW_MS));
   const samples = orientation.samplesBetween(t0, Date.now());
+  // تشخيص: عدد القراءات في النافذة وعمر آخر قراءة، ليتبين هل توقف الحساس أم لم يتغير الوضع.
+  const last = orientation.read();
+  const ageMs = last.available ? Date.now() - Date.parse(last.timestampUtc) : null;
+  const diag = `قراءات النافذة: ${samples.length}، آخر قراءة قبل ${ageMs === null ? "—" : Math.round(ageMs) + " ms"}.`;
   if (samples.length === 0) {
-    // تشخيص: عمر آخر قراءة وصلت من الحساس، ليتبين هل توقف الحساس أم أن الطابع الزمني مختلف.
-    const last = orientation.read();
-    const ageMs = last.available ? Date.now() - Date.parse(last.timestampUtc) : null;
     $("outcome").textContent = ageMs === null
-      ? `لا عينات: لم تصل أي قراءة من الحساس بعد (${last.reason ?? "تأكد من تشغيل الحساسات"}).`
-      : `لا عينات في نافذة القياس. آخر قراءة قبل ${Math.round(ageMs)} ms. ` +
-        (ageMs > 2000 ? "الحساس توقف عن الإرسال، أعد تشغيله." : "الطابع الزمني غير متطابق، أرسل هذه الرسالة للتحليل.");
+      ? `لا قراءات: الحساس لم يُرسل بعد (${last.reason ?? "تأكد من تشغيل الحساسات"}). ${diag}`
+      : `لا قراءات في نافذة القياس. ${diag} ` +
+        (ageMs > 2000 ? "الحساس توقف عن الإرسال، أعد تحميل الصفحة." : "الطابع الزمني غير متطابق، أرسل هذه الرسالة للتحليل.");
     return;
   }
   pending[which] = samples;
-  $("outcome").textContent = `قُيس الوضع (${samples.length} عينة). انتقل إلى الوضع التالي.`;
+  $("outcome").textContent = `قُيس الوضع (${samples.length} عينة). ${diag} انتقل إلى الوضع التالي.`;
   status();
 }
 
